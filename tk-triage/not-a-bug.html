@@ -97,6 +97,7 @@ footer{margin-top:40px;color:var(--muted);font-size:13px}
   <div class="tools">
     <input id="q" type="search" placeholder="Search id, title, subsystem, verdict" aria-label="Search tickets">
     <button class="btn" id="patchonly" aria-pressed="false">Only with patch</button>
+    <button class="btn" id="hideclosed" aria-pressed="false">Hide closed</button>
     <button class="btn" id="expand">Expand shown</button>
     <span id="shown"></span>
   </div>
@@ -734,24 +735,28 @@ footer{margin-top:40px;color:var(--muted);font-size:13px}
 <script>
 (function(){
   const chips=[...document.querySelectorAll('.chip')], pchips=[...document.querySelectorAll('.pchip')], q=document.getElementById('q'),
-        po=document.getElementById('patchonly'), shown=document.getElementById('shown'),
+        po=document.getElementById('patchonly'), hc=document.getElementById('hideclosed'), shown=document.getElementById('shown'),
         rows=[...document.querySelectorAll('details.t')], groups=[...document.querySelectorAll('.grp')];
   function apply(){
     const act=chips.filter(c=>c.getAttribute('aria-pressed')==='true').map(c=>c.dataset.cat);
     const pact=pchips.filter(c=>c.getAttribute('aria-pressed')==='true').map(c=>c.dataset.p);
-    const s=q.value.trim().toLowerCase(), p=po.getAttribute('aria-pressed')==='true';
+    const s=q.value.trim().toLowerCase(), p=po.getAttribute('aria-pressed')==='true', h=hc.getAttribute('aria-pressed')==='true';
     let n=0;
     groups.forEach(g=>{
       const on=!act.length||act.includes(g.dataset.cat); let m=0;
       g.querySelectorAll('details.t').forEach(r=>{
-        const ok=on&&(!pact.length||pact.includes(r.dataset.p))&&(!s||r.dataset.s.includes(s))&&(!p||r.querySelector('.patch'));
+        const ok=on&&(!pact.length||pact.includes(r.dataset.p))&&(!s||r.dataset.s.includes(s))&&(!p||r.querySelector('.patch'))&&(!h||r.dataset.p!=='closed');
         r.hidden=!ok; if(ok)m++;
       });
-      g.hidden=!m; n+=m;
+      g.hidden=!m; n+=m; g.querySelector('.cnt').textContent=m;
     });
     shown.textContent=n+' of '+rows.length+' shown';
   }
-  pchips.forEach(c=>c.addEventListener('click',()=>{c.setAttribute('aria-pressed',c.getAttribute('aria-pressed')==='true'?'false':'true');apply();}));
+  function setHideClosed(on){hc.setAttribute('aria-pressed',on);hc.textContent=on?'Show closed':'Hide closed';}
+  // The Closed filter and "Hide closed" exclude each other: the last one clicked wins.
+  pchips.forEach(c=>c.addEventListener('click',()=>{const on=c.getAttribute('aria-pressed')!=='true';c.setAttribute('aria-pressed',on);if(on&&c.dataset.p==='closed')setHideClosed(false);apply();}));
+  hc.addEventListener('click',()=>{const on=hc.getAttribute('aria-pressed')!=='true';setHideClosed(on);if(on)pchips.forEach(c=>{if(c.dataset.p==='closed')c.setAttribute('aria-pressed','false');});try{localStorage.setItem('tk-triage-hide-closed',on?'1':'');}catch(e){}apply();});
+  try{setHideClosed(!!localStorage.getItem('tk-triage-hide-closed'));}catch(e){}
   chips.forEach(c=>c.addEventListener('click',()=>{c.setAttribute('aria-pressed',c.getAttribute('aria-pressed')==='true'?'false':'true');apply();}));
   po.addEventListener('click',()=>{po.setAttribute('aria-pressed',po.getAttribute('aria-pressed')==='true'?'false':'true');po.textContent=po.getAttribute('aria-pressed')==='true'?'All tickets':'Only with patch';apply();});
   q.addEventListener('input',apply);
@@ -759,7 +764,7 @@ footer{margin-top:40px;color:var(--muted);font-size:13px}
     const vis=rows.filter(r=>!r.hidden), open=vis.some(r=>!r.open);
     vis.forEach(r=>r.open=open); e.target.textContent=open?'Collapse shown':'Expand shown';
   });
-  function openHash(){const id=location.hash.slice(1);const r=id&&document.getElementById(id);if(r&&r.tagName==='DETAILS'){r.open=true;r.scrollIntoView();}}
-  window.addEventListener('hashchange',openHash); openHash(); apply();
+  function openHash(){const id=location.hash.slice(1);const r=id&&document.getElementById(id);if(r&&r.tagName==='DETAILS'){r.hidden=r.closest('.grp').hidden=false;r.open=true;r.scrollIntoView();}}
+  window.addEventListener('hashchange',openHash); apply(); openHash();
 })();
 </script>
